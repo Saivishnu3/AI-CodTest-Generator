@@ -25,6 +25,16 @@ const testResultSchema = new mongoose.Schema({
     error: {
         type: String,
         default: ""
+    },
+
+    time: {
+        type: Number,
+        default: 0
+    },
+
+    memory: {
+        type: Number,
+        default: 0
     }
 });
 
@@ -56,6 +66,14 @@ const submissionSchema = new mongoose.Schema({
         default: 0
     },
     total: {
+        type: Number,
+        default: 0
+    },
+    executionTime: {
+        type: Number,
+        default: 0
+    },
+    memoryUsage: {
         type: Number,
         default: 0
     },

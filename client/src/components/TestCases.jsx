@@ -33,15 +33,15 @@ function TestCases({ testCases = [] }) {
                                 </p>
                             ) : (
                                 <>
-                                    <p>
+                                    <div>
                                         <strong>Input:</strong>
                                         <pre>{test.input}</pre>
-                                    </p>
+                                    </div>
 
-                                    <p>
+                                    <div>
                                         <strong>Expected Output:</strong>
                                         <pre>{test.expectedOutput}</pre>
-                                    </p>
+                                    </div>
 
                                     {test.explanation && (
                                         <p>

@@ -14,6 +14,11 @@ function Dashboard() {
     const [submissions, setSubmissions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [searchTerm, setSearchTerm] = useState("");
+    const [languageFilter, setLanguageFilter] = useState("all");
+    const [statusFilter, setStatusFilter] = useState("all");
+    const [sortOrder, setSortOrder] = useState("newest");
+    const [expandedSubmission, setExpandedSubmission] = useState(null);
 
     // Fetch submission history from backend
     useEffect(() => {
@@ -79,6 +84,35 @@ function Dashboard() {
 
         return stats;
     }, {});
+
+    // Search, filter, and sort submissions
+    const filteredSubmissions = submissions
+        .filter((submission) => {
+            const problemTitle = String(submission.problemId?.title || "").toLowerCase();
+
+            return problemTitle.includes(searchTerm.toLowerCase());
+        })
+        .filter((submission) => {
+            return (
+                languageFilter === "all" || 
+                submission.language === languageFilter
+            );
+        })
+        .filter((submission) => {
+            return (
+                statusFilter === "all" || 
+                submission.status === statusFilter
+            );
+        })
+
+        .sort((a, b) => {
+            const dateA = new Date(a.createdAt).getTime();
+            const dateB = new Date(b.createdAt).getTime();
+
+            return sortOrder === "newest"
+            ? dateB - dateA
+            : dateA - dateB;
+        });
 
     const stats = [
         {
@@ -225,6 +259,51 @@ function Dashboard() {
             <section className="activity-card">
                 <h2>Recent Activity</h2>
 
+                {/* Search and Filter Controls */}
+
+                <div className="activity-filters">
+
+                    <input 
+                        type="text"
+                        className="activity-search"
+                        placeholder="Search by problem title..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+
+                    <select 
+                        className="filter-select"
+                        value={languageFilter}
+                        onChange={(e) => setLanguageFilter(e.target.value)}
+                    >
+                        <option value="all">All Languages</option>
+                        <option value="javascript">JavaScript</option>
+                        <option value="python">Python</option>
+                        <option value="java">Java</option>
+                        <option value="cpp">C++</option>
+                    </select>
+
+                    <select 
+                        className="filter-select"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                    >
+                        <option value="all">All Statuses</option>
+                        <option value="Accepted">Accepted</option>
+                        <option value="Partially Accepted">Partially Accepted</option>
+                        <option value="Failed">Failed</option>
+                    </select>
+
+                    <select 
+                        className="filter-select"
+                        value={sortOrder}
+                        onChange={(e) => setSortOrder(e.target.value)}
+                    >
+                        <option value="newest">Newest First</option>
+                        <option value="oldest">Oldest First</option>
+                    </select>
+                </div>
+
                 {loading ? (
                     <div className="empty-activity">
                         <p>Loading submission history...</p>
@@ -241,9 +320,13 @@ function Dashboard() {
                             Create a Problem
                         </Link>
                     </div>
+                ) : filteredSubmissions.length === 0 ? (
+                    <p className="empty-state">
+                        No matching submissions found.
+                    </p>
                 ) : (
                     <div className="submission-history">
-                        {submissions.map((submission) => (
+                        {filteredSubmissions.map((submission) => (
                             <div className="submission-item" key={submission._id}>
                                 <div className="submission-info">
                                     <h3>
@@ -270,13 +353,112 @@ function Dashboard() {
                                 }`}>
                                     {submission.status}
                                 </div>
-                            </div>
-                        ))}
+
+                                <button 
+                                className="view-details-btn"
+                                onClick={() => 
+                                    setExpandedSubmission(
+                                        expandedSubmission === submission._id
+                                        ? null
+                                        : submission._id
+                                    )
+                                }
+                                >   
+                                    {expandedSubmission === submission._id
+                                        ? "Hide Details"
+                                        : "View Details"}  
+                                </button>
+
+                                {/* NEW TEST CASE DETAILS */}
+                                {expandedSubmission === submission._id && (
+                                    <div className="submission-details">
+ 
+    {/* Submission Performance */}
+<h4>Submission Performance</h4>
+ 
+    <div className="performance-metrics">
+ 
+        <div className="performance-card">
+<span>Execution Time</span>
+<strong>
+                {Number(submission.executionTime) > 0
+                    ? `${Number(submission.executionTime).toFixed(3)} s`
+                    : "N/A"}
+</strong>
+</div>
+ 
+        <div className="performance-card">
+<span>Memory Usage</span>
+<strong>
+                {Number(submission.memoryUsage) > 0
+                    ? `${(Number(submission.memoryUsage) / 1024).toFixed(2)} MB`
+                    : "N/A"}
+</strong>
+</div>
+ 
+    </div>
+ 
+    <h4>Test Case Results</h4>
+
+                                        <div className="test-results-list">
+                                            {submission.testResults?.map((test, index) => (
+                                                <div className="test-result-item" key={index}> 
+                                                    {/* Test Case Header */}
+
+                                                    <div className="test-result-header">
+                                                        <strong>
+                                                            Test Case {test.testCase}
+                                                        </strong>
+
+                                                        <span className="test-visibility">
+                                                            {test.visibility === "hidden" ? "Hidden" : "Public"}
+                                                        </span>
+
+                                                        <span className={test.passed ? "test-passed" : "test-failed" }>
+                                                            {test.passed ? "Passed" : "Failed"}
+                                                        </span>
+                                                    </div>
+
+                                                    {/* Public Test Case Outputs */}
+                                                        {test.visibility === "public" && (
+                                                            <div className="test-result-output">
+
+                                                                <div className="output-group">
+                                                                    <strong>Expected Output</strong>
+                                                                    <pre>{test.expectedOutput || "N/A" }</pre>
+                                                                </div>
+
+                                                                <div className="output-group">
+                                                                    <strong>Actual Output</strong>
+                                                                    <pre>{test.actualOutput || "N/A" }</pre>
+                                                                </div>
+
+                                                                    {test.error && (
+                                                                        <p className="test-error">
+                                                                            Error: {test.error}
+                                                                        </p>
+                                                                    )}
+
+                                                            </div>
+                                                        )}
+
+                                                </div>
+                                            ))}
+
+                                        </div>
                     </div>
                 )}
+
+                </div>
+                        ))}
+            </div>
+                )}
             </section>
+            
         </main>
     );
+
 }
+
 
 export default Dashboard;

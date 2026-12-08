@@ -102,6 +102,9 @@ router.post("/run-all", async (req, res) => {
         let failed = 0;
         const testResults = [];
 
+        let executionTime = 0;
+        let memoryUsage = 0;
+
         // Execute code against each test case
         for (let i = 0; i < testCases.length; i++) {
             const test = testCases[i];
@@ -112,6 +115,15 @@ router.post("/run-all", async (req, res) => {
                     language,
                     test.input
                 );
+                //Capture Judge0 execution metrics
+                const testTime = Number(result.time) || 0;
+                const testMemory = Number(result.memory) || 0;
+
+                //Track Maximum execution time and memory across test cases
+
+                executionTime = Math.max(executionTime, testTime);
+                memoryUsage = Math.max(memoryUsage, testMemory);
+
 
                 const actualOutput = (result.stdout || "")
                     .replace(/\r\n/g, "\n")
@@ -144,7 +156,10 @@ router.post("/run-all", async (req, res) => {
                         : result.compile_output ||
                           result.stderr ||
                           result.status?.description ||
-                          "Execution failed."
+                          "Execution failed.",
+
+                    time: testTime,
+                    memory: testMemory
                 });
 
             } catch (error) {
@@ -156,7 +171,9 @@ router.post("/run-all", async (req, res) => {
                     passed: false,
                     actualOutput: "",
                     expectedOutput: test.expectedOutput || "",
-                    error: error.message
+                    error: error.message,
+                    time: 0,
+                    memory: 0
                 });
             }
         }
@@ -179,6 +196,8 @@ router.post("/run-all", async (req, res) => {
             passed,
             failed,
             total: testCases.length,
+            executionTime,
+            memoryUsage,
             testResults
         });
 
@@ -215,6 +234,8 @@ router.post("/run-all", async (req, res) => {
                 passed,
                 failed,
                 total: testCases.length,
+                executionTime,
+                memoryUsage,
                 testResults: safeTestResults
             }
         });
@@ -237,12 +258,28 @@ router.get("/history", async (req, res) => {
         const submissions = await Submission.find()
         .populate("problemId", "title")
         .sort({ createdAt: -1})
-        .select("problemId language status passed failed total createdAt");
+        .select("problemId language status passed failed total executionTime memoryUsage createdAt testResults");
 
+    // Protect hidden test-case details
+    const formattedSubmissions = submissions.map((submission) => {
+        const submissionData = submission.toObject();
+
+        submissionData.testResults = submissionData.testResults.map((test) => {
+            if(test.visibility === "hidden"){
+                return {
+                    testCase: test.testCase,
+                    visibility: test.visibility,
+                    passed: test.passed
+                };
+            }
+            return test;
+        });
+        return submissionData;
+    });
         return res.status(200).json({
             success: true,
             message:"Submission history fetched successfully.",
-            data: submissions
+            data: formattedSubmissions
         });
     } catch(error) {
         console.error("History Fetch Error:", error.message);
