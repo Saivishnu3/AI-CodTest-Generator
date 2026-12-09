@@ -9,6 +9,7 @@ import {
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { getSubmissionHistory } from "../services/api";
+import LanguageAnalytics from "../components/analytics/LanguageAnalytics";
 
 function Dashboard() {
     const [submissions, setSubmissions] = useState([]);
@@ -76,15 +77,55 @@ function Dashboard() {
         ? Math.round((acceptedSubmissions / submissions.length) * 100)
         :0;
 
-    // Language-wise statistics 
-    const languageStats = submissions.reduce((stats, submission) => {
-        const language = submission.language?.toUpperCase() || "UNKNOWN";
-
-        stats[language] = (stats[language] || 0) + 1;
-
-        return stats;
-    }, {});
-
+    // Language-wise analytics
+const languageStats = submissions.reduce((stats, submission) => {
+    const language = submission.language?.toLowerCase();
+ 
+    if (!language) return stats;
+ 
+    if (!stats[language]) {
+        stats[language] = {
+            total: 0,
+            accepted: 0,
+            partiallyAccepted: 0,
+            failed: 0,
+            executionTimeTotal: 0,
+            memoryTotal: 0
+        };
+    }
+ 
+    const current = stats[language];
+ 
+    current.total++;
+ 
+    if (submission.status === "Accepted") {
+        current.accepted++;
+    } else if (submission.status === "Partially Accepted") {
+        current.partiallyAccepted++;
+    } else {
+        current.failed++;
+    }
+ 
+    current.executionTimeTotal += Number(submission.executionTime) || 0;
+    current.memoryTotal += Number(submission.memoryUsage) || 0;
+ 
+    return stats;
+}, {});
+ 
+// Calculate averages and acceptance percentages
+Object.values(languageStats).forEach((language) => {
+    language.acceptanceRate = language.total > 0
+        ? Math.round((language.accepted / language.total) * 100)
+        : 0;
+ 
+    language.averageExecutionTime = language.total > 0
+        ? language.executionTimeTotal / language.total
+        : 0;
+ 
+    language.averageMemoryUsage = language.total > 0
+        ? language.memoryTotal / language.total
+        : 0;
+});
     // Search, filter, and sort submissions
     const filteredSubmissions = submissions
         .filter((submission) => {
@@ -183,79 +224,60 @@ function Dashboard() {
 
                 
 <section className="analytics-grid">
-
+ 
     {/* Submission Performance */}
-    <div className="analytics-card performance-card">
+<div className="analytics-card performance-card">
+ 
         <h2>Submission Performance</h2>
+ 
         <p className="analytics-description">
             Your overall coding submission success rate.
-        </p>
-
+</p>
+ 
         <div className="performance-content">
+ 
             <div className="success-rate">
-                <h3>{loading ? "..." : `${successRate}%`}</h3>
-                <span>Success Rate</span>
-            </div>
-
+<h3>{loading ? "..." : `${successRate}%`}</h3>
+<span>Success Rate</span>
+</div>
+ 
             <div className="performance-details">
+ 
                 <div>
-                    <span className="dot accepted-dot"></span>
-                    <span>Accepted</span>
-                    <strong>{loading ? "..." : acceptedSubmissions}</strong>
-                </div>
-
+<span className="dot accepted-dot"></span>
+<span>Accepted</span>
+<strong>{loading ? "..." : acceptedSubmissions}</strong>
+</div>
+ 
                 <div>
-                    <span className="dot failed-dot"></span>
-                    <span>Unsuccessful</span>
-                    <strong>{loading ? "..." : unsuccessfulSubmissions}</strong>
-                </div>
+<span className="dot failed-dot"></span>
+<span>Unsuccessful</span>
+<strong>{loading ? "..." : unsuccessfulSubmissions}</strong>
+</div>
+ 
             </div>
-        </div>
-
+</div>
+ 
         <div className="progress-track">
-            <div
+<div
                 className="progress-fill"
                 style={{ width: `${successRate}%` }}
-            ></div>
-        </div>
+></div>
+</div>
+ 
     </div>
-
-    {/* Language Statistics */}
-    <div className="analytics-card language-card">
-        <h2>Language Statistics</h2>
-        <p className="analytics-description">
-            Submissions by programming language.
-        </p>
-
-        {loading ? (
-            <p>Loading language statistics...</p>
-        ) : Object.keys(languageStats).length === 0 ? (
-            <p>No language statistics available yet.</p>
-        ) : (
-            <div className="language-list">
-                {Object.entries(languageStats).map(([language, count]) => (
-                    <div className="language-item" key={language}>
-                        <div className="language-info">
-                            <span>{language}</span>
-                            <strong>{count}</strong>
-                        </div>
-
-                        <div className="language-progress">
-                            <div
-                                className="language-progress-fill"
-                                style={{
-                                    width: `${(count / submissions.length) * 100}%`
-                                }}
-                            ></div>
-                        </div>
-                    </div>
-                ))}
-            </div>
-        )}
-    </div>
-
+ 
+    {/* New Language Analytics */}
+    {loading ? (
+<div className="analytics-card language-card">
+<h2>Language Analytics</h2>
+<p>Loading language statistics...</p>
+</div>
+    ) : (
+<LanguageAnalytics languageStats={languageStats} />
+    )}
+ 
 </section>
-
             <section className="activity-card">
                 <h2>Recent Activity</h2>
 
