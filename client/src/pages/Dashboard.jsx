@@ -14,7 +14,7 @@ import { getSubmissionHistory } from "../services/api";
 import LanguageAnalytics from "../components/analytics/LanguageAnalytics";
 import PerformanceAnalytics from "../components/analytics/PerformanceAnalytics";
 import AcceptanceAnalytics from "../components/analytics/AcceptanceAnalytics";
-import { motion, scale } from "framer-motion";
+import { motion } from "framer-motion";
 import DashboardSkeleton from "../components/DashboardSkeleton";
 
 const statContainerVariants = {
@@ -53,6 +53,7 @@ function Dashboard() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
   const [expandedSubmission, setExpandedSubmission] = useState(null);
+  const [comparisonSelections, setComparisonSelections] = useState([]);
   const [selectedRange, setSelectedRange] = useState("all");
 
   // Fetch submission history from backend
@@ -83,9 +84,39 @@ function Dashboard() {
     fetchHistory();
   }, [fetchHistory]);
 
+  // Select up to two submissions from the same coding problem
+  const toggleComparisonSelection = (submission) => {
+    const problemId = submission.problemId?._id || submission.problemId;
+
+    if (!problemId) return;
+
+    setComparisonSelections((current) => {
+      if (current.includes(submission._id)) {
+        return current.filter((id) => id !== submission._id);
+      }
+
+      if (current.length >= 2) return current;
+
+      if (current.length === 1) {
+        const firstSubmission = submissions.find(
+          (item) => item._id === current[0],
+        );
+        const firstProblemId =
+          firstSubmission?.problemId?._id || firstSubmission?.problemId;
+
+        if (String(firstProblemId) !== String(problemId)) return current;
+      }
+
+      return [...current, submission._id];
+    });
+  };
+
   // Calculate dashboard statistics
   const problemsCreated = new Set(
-    submissions.map((submission) => submission.problemId?._id).filter(Boolean),
+    submissions
+      .map((submission) => submission.problemId?._id || submission.problemId)
+      .filter(Boolean)
+      .map(String),
   ).size;
 
   const testCasesGenerated = submissions.reduce(
@@ -268,6 +299,40 @@ function Dashboard() {
     language.averageMemoryUsage =
       language.total > 0 ? language.memoryTotal / language.total : 0;
   });
+
+  // Resolve the selected submissions for the comparison panel
+  const selectedSubmissions = comparisonSelections
+    .map((id) => submissions.find((submission) => submission._id === id))
+    .filter(Boolean);
+
+  const comparisonReady = selectedSubmissions.length === 2;
+
+  // Return the index of the better submission, or "tie" / null
+  const getComparisonWinner = (metric) => {
+    if (!comparisonReady) return null;
+
+    const values = selectedSubmissions.map((item) => {
+      if (metric === "passed") {
+        const passed = Number(item.passed);
+        const total = Number(item.total);
+        if (!Number.isFinite(passed) || !Number.isFinite(total) || total <= 0) {
+          return null;
+        }
+        return passed / total;
+      }
+
+      const value = Number(item[metric]);
+      return Number.isFinite(value) && value > 0 ? value : null;
+    });
+
+    if (values.some((value) => value === null)) return null;
+    if (values[0] === values[1]) return "tie";
+
+    // More passed test cases is better; lower time and memory are better.
+    return metric === "passed"
+      ? values[0] > values[1] ? 0 : 1
+      : values[0] < values[1] ? 0 : 1;
+  };
 
   return (
     <main className="page-container dashboard-page">
@@ -473,6 +538,111 @@ function Dashboard() {
           </select>
         </div>
 
+        {/* Submission Comparison Panel */}
+        {comparisonReady && (
+          <motion.div
+            className="submission-comparison-panel"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+          >
+            <div className="comparison-heading">
+              <div>
+                <span className="section-label">PERFORMANCE ANALYSIS</span>
+                <h3>Submission Comparison</h3>
+                <p>Compare two attempts for the same coding problem.</p>
+              </div>
+
+              <button
+                className="clear-comparison-btn"
+                onClick={() => setComparisonSelections([])}
+              >
+                Clear Selection
+              </button>
+            </div>
+
+            <div className="comparison-grid">
+              {selectedSubmissions.map((item, index) => (
+                <div className="comparison-card" key={item._id}>
+                  <span className="comparison-label">
+                    Submission {index + 1}
+                  </span>
+
+                  <h4>{item.problemId?.title || "Coding Problem"}</h4>
+
+                  <div className="comparison-detail">
+                    <span>Language</span>
+                    <strong>{item.language?.toUpperCase() || "N/A"}</strong>
+                  </div>
+
+                  <div className="comparison-detail">
+                    <span>Status</span>
+                    <strong>{item.status || "N/A"}</strong>
+                  </div>
+
+                  <div className="comparison-detail">
+                    <span>Test Cases Passed</span>
+                    <div className="comparison-value">
+                      <strong>
+                        {item.passed ?? 0} / {item.total ?? 0}
+                      </strong>
+                      {getComparisonWinner("passed") === index && (
+                        <span className="comparison-result">Best</span>
+                      )}
+                      {getComparisonWinner("passed") === "tie" && (
+                        <span className="comparison-tie">Tie</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="comparison-detail">
+                    <span>Execution Time</span>
+                    <div className="comparison-value">
+                      <strong>
+                        {Number(item.executionTime) > 0
+                          ? `${Number(item.executionTime).toFixed(3)} s`
+                          : "N/A"}
+                      </strong>
+                      {getComparisonWinner("executionTime") === index && (
+                        <span className="comparison-result">Faster</span>
+                      )}
+                      {getComparisonWinner("executionTime") === "tie" && (
+                        <span className="comparison-tie">Tie</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="comparison-detail">
+                    <span>Memory Usage</span>
+                    <div className="comparison-value">
+                      <strong>
+                        {Number(item.memoryUsage) > 0
+                          ? `${(Number(item.memoryUsage) / 1024).toFixed(2)} MB`
+                          : "N/A"}
+                      </strong>
+                      {getComparisonWinner("memoryUsage") === index && (
+                        <span className="comparison-result">Efficient</span>
+                      )}
+                      {getComparisonWinner("memoryUsage") === "tie" && (
+                        <span className="comparison-tie">Tie</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="comparison-detail">
+                    <span>Submitted On</span>
+                    <strong>
+                      {item.createdAt
+                        ? new Date(item.createdAt).toLocaleDateString()
+                        : "N/A"}
+                    </strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
         {loading ? (
           <div className="empty-activity">
             <p>Loading submission history...</p>
@@ -514,7 +684,30 @@ function Dashboard() {
             </Link>
           </motion.div>
         ) : filteredSubmissions.length === 0 ? (
-          <p className="empty-state">No matching submissions found.</p>
+            <motion.div
+                className="no-matching-submissions"
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.3 }}
+                >
+                    <h3>No Matching Submissions</h3>
+                    <p>
+                        We couldn't find any submissions matcing your current filters.
+                        Try changing your search or clearing the filters.
+                    </p>
+
+                    <button 
+                    className="clear-filters-btn"
+                    onClick={() => {
+                        setSearchTerm("");
+                        setLanguageFilter("all");
+                        setStatusFilter("all");
+                        setSortOrder("newest");
+                    }}
+                    >
+                        Clear Filters
+                    </button>
+                </motion.div>
         ) : (
           <div className="submission-history">
             {filteredSubmissions.map((submission) => (
@@ -566,13 +759,76 @@ function Dashboard() {
                     : "View Details"}
                 </button>
 
-                {/* NEW TEST CASE DETAILS */}
-                {expandedSubmission === submission._id && (
-                  <div className="submission-details">
-                    {/* Submission Performance */}
-                    <h4>Submission Performance</h4>
+                <button
+                  className={`view-details-btn ${
+                    comparisonSelections.includes(submission._id)
+                      ? "compare-selected"
+                      : "compare-select-btn"
+                  }`}
+                  onClick={() => toggleComparisonSelection(submission)}
+                  disabled={
+                    comparisonSelections.length === 2 &&
+                    !comparisonSelections.includes(submission._id)
+                  }
+                  title={
+                    comparisonSelections.length === 2 &&
+                    !comparisonSelections.includes(submission._id)
+                      ? "Deselect one submission before choosing another"
+                      : "Compare this submission"
+                  }
+                >
+                  {comparisonSelections.includes(submission._id)
+                    ? "✓ Selected"
+                    : "+ Compare"}
+                </button>
 
+                {/* IMPROVED SUBMISSION DETAILS */}
+                {expandedSubmission === submission._id && (
+                  <motion.div
+                    className="submission-details"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    transition={{ duration: 0.35 }}
+                  >
+                    {/* Submission Overview */}
+                    <div className="submission-details-heading">
+                      <div>
+                        <span className="section-label">SUBMISSION REPORT</span>
+                        <h4>Submission Overview</h4>
+                      </div>
+
+                      <span
+                        className={`submission-status ${
+                          submission.status === "Accepted" ? "accepted" : "failed"
+                        }`}
+                      >
+                        {submission.status}
+                      </span>
+                    </div>
+
+                    {/* Submission Metrics */}
                     <div className="performance-metrics">
+                      <div className="performance-card">
+                        <span>Total Test Cases</span>
+                        <strong>{submission.total ?? 0}</strong>
+                      </div>
+
+                      <div className="performance-card">
+                        <span>Passed Test Cases</span>
+                        <strong>{submission.passed ?? 0}</strong>
+                      </div>
+
+                      <div className="performance-card">
+                        <span>Failed Test Cases</span>
+                        <strong>
+                          {Math.max(
+                            (Number(submission.total) || 0) -
+                              (Number(submission.passed) || 0),
+                            0,
+                          )}
+                        </strong>
+                      </div>
+
                       <div className="performance-card">
                         <span>Execution Time</span>
                         <strong>
@@ -592,55 +848,66 @@ function Dashboard() {
                       </div>
                     </div>
 
-                    <h4>Test Case Results</h4>
+                    {/* Test Case Results */}
+                    <div className="submission-test-section">
+                      <h4>Individual Test Case Results</h4>
 
-                    <div className="test-results-list">
-                      {submission.testResults?.map((test, index) => (
-                        <div className="test-result-item" key={index}>
-                          {/* Test Case Header */}
+                      {Array.isArray(submission.testResults) &&
+                      submission.testResults.length > 0 ? (
+                        <div className="test-results-list">
+                          {submission.testResults.map((test, index) => (
+                            <div className="test-result-item" key={index}>
+                              <div className="test-result-header">
+                                <strong>
+                                  Test Case {test.testCase ?? index + 1}
+                                </strong>
 
-                          <div className="test-result-header">
-                            <strong>Test Case {test.testCase}</strong>
+                                <span className="test-visibility">
+                                  {test.visibility === "hidden" ? "Hidden" : "Public"}
+                                </span>
 
-                            <span className="test-visibility">
-                              {test.visibility === "hidden"
-                                ? "Hidden"
-                                : "Public"}
-                            </span>
-
-                            <span
-                              className={
-                                test.passed ? "test-passed" : "test-failed"
-                              }
-                            >
-                              {test.passed ? "Passed" : "Failed"}
-                            </span>
-                          </div>
-
-                          {/* Public Test Case Outputs */}
-                          {test.visibility === "public" && (
-                            <div className="test-result-output">
-                              <div className="output-group">
-                                <strong>Expected Output</strong>
-                                <pre>{test.expectedOutput || "N/A"}</pre>
+                                <span
+                                  className={
+                                    test.passed ? "test-passed" : "test-failed"
+                                  }
+                                >
+                                  {test.passed ? "Passed" : "Failed"}
+                                </span>
                               </div>
 
-                              <div className="output-group">
-                                <strong>Actual Output</strong>
-                                <pre>{test.actualOutput || "N/A"}</pre>
-                              </div>
+                              {/* Only public test cases expose their outputs */}
+                              {test.visibility === "public" && (
+                                <div className="test-result-output">
+                                  <div className="output-group">
+                                    <strong>Expected Output</strong>
+                                    <pre>{test.expectedOutput || "N/A"}</pre>
+                                  </div>
 
-                              {test.error && (
-                                <p className="test-error">
-                                  Error: {test.error}
-                                </p>
+                                  <div className="output-group">
+                                    <strong>Actual Output</strong>
+                                    <pre>{test.actualOutput || "N/A"}</pre>
+                                  </div>
+
+                                  {test.error && (
+                                    <p className="test-error">
+                                      Error: {test.error}
+                                    </p>
+                                  )}
+                                </div>
                               )}
                             </div>
-                          )}
+                          ))}
                         </div>
-                      ))}
+                      ) : (
+                        <div className="no-test-results">
+                          <p>
+                            No individual test-case results are available for this
+                            submission.
+                          </p>
+                        </div>
+                      )}
                     </div>
-                  </div>
+                  </motion.div>
                 )}
               </motion.div>
             ))}
