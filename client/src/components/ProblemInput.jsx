@@ -16,7 +16,7 @@ function ProblemInput() {
 
         setError("");
         setLoading(true);
-
+        console.log("Question being sent:", problem.trim());
         navigate("/workspace", {
             state: {
                  problem: problem.trim() }

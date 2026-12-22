@@ -11,6 +11,7 @@ function Workspace() {
     const location = useLocation();
 
     const question = (location.state?.problem ?? "").trim();
+    console.log("Workspace question:", question);
 
     const [problemData, setProblemData] = useState(null);
     const [loading, setLoading] = useState(Boolean(question));
@@ -20,7 +21,7 @@ function Workspace() {
     const [running, setRunning] = useState(false);
     const [runError, setRunError] = useState("");
 
-    const [language, setLanguage] = useState("javascript");
+    const [language, setLanguage] = useState("java");
 
     const starterCodes = {
         javascript: `function solution(input) {
@@ -51,7 +52,7 @@ int main() {
 }`
     };
 
-    const [code, setCode] = useState(starterCodes.javascript);
+    const [code, setCode] = useState(starterCodes.java);
 
     // Generate the problem using AI
     useEffect(() => {
@@ -69,7 +70,13 @@ int main() {
                 setError("");
                 setProblemData(null);
 
-                const result = await generateProblem(question);
+                console.log("Calling generateProblem API...");
+
+const result = await generateProblem(question);
+
+console.log("generateProblem API response:", result);
+console.log("Generated problem data:", result.data);
+console.log("Problem title:", result.data?.title);
 
                 if (!result.success) {
                     throw new Error(result.message || "Problem generation failed.");
@@ -245,7 +252,6 @@ const handleRunCode = async () => {
                             value={language}
                             onChange={handleLanguageChange}
                         >
-                            <option value="javascript">Javascript</option>
                             <option value="python">Python</option>
                             <option value="java">Java</option>
                             <option value="cpp">C++</option>
