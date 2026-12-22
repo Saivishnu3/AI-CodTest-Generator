@@ -115,14 +115,11 @@ router.post("/run-all", async (req, res) => {
                     language,
                     test.input
                 );
-                //Capture Judge0 execution metrics
+                // Capture Piston execution metrics
                 const testTime = Number(result.time) || 0;
-                const testMemory = Number(result.memory) || 0;
-
-                //Track Maximum execution time and memory across test cases
+                const testMemory = null;
 
                 executionTime = Math.max(executionTime, testTime);
-                memoryUsage = Math.max(memoryUsage, testMemory);
 
 
                 const actualOutput = (result.stdout || "")

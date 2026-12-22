@@ -1,18 +1,33 @@
 
-const JUDGE0_URL = process.env.JUDGE0_API_URL || "https://ce.judge0.com";
+const PISTON_URL = process.env.PISTON_API_URL || "http://localhost:2000";
 
-// Judge0 language IDs
-const LANGUAGE_IDS = {
-    javascript: 63,
-    python: 71,
-    java: 62,
-    cpp: 54
+const LANGUAGE_CONFIG = {
+    javascript: {
+        language: "javascript",
+        version: "20.11.1",
+        filename: "main.js"
+    },
+    python: {
+        language: "python",
+        version: "3.11.0",
+        filename: "main.py"
+    },
+    java: {
+        language: "java",
+        version: "15.0.2",
+        filename: "Main.java"
+    },
+    cpp: {
+        language: "c++",
+        version: "10.2.0",
+        filename: "main.cpp"
+    }
 };
 
 export const executeCode = async (sourceCode, language, stdin = "") => {
-    const languageId = LANGUAGE_IDS[language];
+    const config = LANGUAGE_CONFIG[language];
 
-    if (!languageId) {
+    if (!config) {
         throw new Error("Unsupported programming language.");
     }
 
@@ -20,56 +35,61 @@ export const executeCode = async (sourceCode, language, stdin = "") => {
         throw new Error("Please provide code to execute.");
     }
 
-    // Submit code to Judge0
-    const submitResponse = await fetch(
-        `${JUDGE0_URL}/submissions?base64_encoded=false&wait=false`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                source_code: sourceCode,
-                language_id: languageId,
-                stdin: stdin
-            })
-        }
-    );
+    const response = await fetch(`${PISTON_URL}/api/v2/execute`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            language: config.language,
+            version: config.version,
+            files: [
+                {
+                    name: config.filename,
+                    content: sourceCode
+                }
+            ],
+            stdin: stdin || ""
+        })
+    });
 
-    if (!submitResponse.ok) {
-        const errorText = await submitResponse.text();
-        throw new Error(`Judge0 submission failed: ${errorText}`);
+    if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Piston execution failed: ${errorText}`);
     }
 
-    const submission = await submitResponse.json();
+    const result = await response.json();
 
-    if (!submission.token) {
-        throw new Error("Judge0 did not return a submission token.");
+    if (!result.run) {
+        throw new Error("Piston did not return an execution result.");
     }
 
-    // Check the execution result
-    for (let attempt = 0; attempt < 30; attempt++) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
+    const run = result.run;
 
-        const resultResponse = await fetch(
-            `${JUDGE0_URL}/submissions/${submission.token}?base64_encoded=false`,
-            {
-                method: "GET"
-            }
-        );
+    const compileOutput = result.compile?.output || "";
+    const stderr = run.stderr || "";
+    const stdout = run.stdout || "";
 
-        if (!resultResponse.ok) {
-            const errorText = await resultResponse.text();
-            throw new Error(`Judge0 result failed: ${errorText}`);
-        }
+    let statusDescription = "Accepted";
 
-        const result = await resultResponse.json();
-
-        // Status 1 = In Queue, 2 = Processing
-        if (result.status?.id > 2) {
-            return result;
-        }
+    if (result.compile && result.compile.code !== 0) {
+        statusDescription = "Compilation Error";
+    } else if (run.signal) {
+        statusDescription = "Runtime Error";
+    } else if (run.code !== 0) {
+        statusDescription = "Runtime Error";
     }
 
-    throw new Error("Code execution timed out. Please try again.");
+    return {
+        stdout,
+        stderr,
+        compile_output: compileOutput,
+        status: {
+            description: statusDescription
+        },
+        time: Number(run.cpu_time) / 1000 || 0,
+        memory: null,
+        exitCode: run.code,
+        signal: run.signal
+    };
 };
